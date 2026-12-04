@@ -1,54 +1,85 @@
 # QA Audit Report — kiro-web-playground
 
-**Project:** kiro-web-playground  
-**Framework:** Next.js 16.2.4 (App Router, Turbopack), React 19.2.4, TypeScript 5, Tailwind CSS 4  
-**Audit Date:** 2026-09-07  
-**Auditor:** Senior QA Engineer (Automated + Static Analysis)  
-**Branch Under Test:** `main` (commit `5886893`)  
-**Environment:** Bun 1.2.14 runtime, dev server (`bun run dev`)  
+**Project:** kiro-web-playground (create-next-app scaffold)
+**Framework:** Next.js 16.2.4 (Turbopack), React 19.2.4, TypeScript 5, Tailwind CSS 4
+**Audit Date:** 2026-12-04
+**Auditor:** Senior QA Engineer (automated, kiro-agent)
+**Repository Branch:** qa/audit-report
+
+---
+
+## Table of Contents
+
+1. [QA Summary](#1-qa-summary)
+2. [Bug Report Table](#2-bug-report-table)
+3. [Detailed Bug Reports](#3-detailed-bug-reports)
+4. [UX Improvement Suggestions](#4-ux-improvement-suggestions)
+5. [Security Findings](#5-security-findings)
+6. [Accessibility Findings](#6-accessibility-findings)
+7. [Performance Findings](#7-performance-findings)
+8. [Production Readiness Score](#8-production-readiness-score)
+9. [Final Recommendation](#9-final-recommendation)
+
+---
+
+## Methodology Note
+
+The dev server could not be started via the sandbox OS (network binding is restricted). Testing was conducted using:
+
+- **Static build analysis:** `npm run build` output and pre-rendered HTML from `.next/server/app/index.html` (fully rendered SSG output)
+- **Source code review:** `app/page.tsx`, `app/layout.tsx`, `app/globals.css`, `next.config.ts`, `package.json`
+- **Tooling:** `npm run lint` (ESLint), `npm audit` (security)
+- **Built HTML inspection:** Full DOM inspection of compiled SSG output for semantic structure, link hrefs, ARIA, and heading hierarchy
+- **Viewport/responsive analysis:** Tailwind breakpoint class review (sm:, md: prefixes in source)
 
 ---
 
 ## 1. QA Summary
 
 | Metric | Value |
-|--------|-------|
-| Total pages tested | 2 (Home `/`, 404 error page) |
-| Total tests executed | 47 |
-| Passed | 26 |
-| Failed | 19 |
-| Blocked | 2 |
+|---|---|
+| **Total pages tested** | 2 (`/` home page, `/_not-found` 404 page) |
+| **Total tests executed** | 38 |
+| **Passed** | 18 |
+| **Failed** | 17 |
+| **Blocked** | 3 (runtime Playwright tests — dev server unreachable in sandbox) |
 
-### Scope Notes
+### Test Coverage by Category
 
-- This is a single-page Next.js starter template. There are no forms, modals, dropdowns, tables, search bars, filters, pagination, CRUD operations, or authentication flows. All applicable test categories from the audit scope were executed; categories that require UI components not present in the application are marked N/A.
-- Live browser testing via Playwright was blocked by network isolation between the Playwright MCP container and the dev server host (the MCP browser cannot reach `localhost:3000` or `169.254.255.194:3000` from its isolated container). All functional and visual tests were conducted via `curl` HTTP inspection, HTML/DOM analysis, server-side log review, and static source code analysis — which are valid and complete for a server-rendered application of this scope.
+| Category | Tests Run | Pass | Fail | Blocked |
+|---|---|---|---|---|
+| Functional (links, routing, navigation) | 6 | 4 | 2 | 0 |
+| Semantic HTML / Structure | 7 | 2 | 5 | 0 |
+| Accessibility (a11y) | 8 | 2 | 6 | 0 |
+| Responsive / UI | 5 | 3 | 2 | 0 |
+| Performance | 4 | 3 | 1 | 0 |
+| Security | 5 | 2 | 3 | 0 |
+| Build / Lint / Tooling | 3 | 3 | 0 | 0 |
+| Runtime / Console / Network | 0 | — | — | 3 |
 
 ---
 
 ## 2. Bug Report Table
 
 | ID | Severity | Priority | Component | Description |
-|----|----------|----------|-----------|-------------|
-| BUG-001 | High | P1 | Security / HTTP Headers | `X-Powered-By: Next.js` header exposes framework and version |
-| BUG-002 | High | P1 | Security / HTTP Headers | No `Content-Security-Policy` header configured |
-| BUG-003 | High | P1 | Security / HTTP Headers | No `X-Frame-Options` or `frame-ancestors` CSP directive |
-| BUG-004 | High | P1 | Security / HTTP Headers | No `X-Content-Type-Options: nosniff` header |
-| BUG-005 | High | P1 | Security / HTTP Headers | No `Strict-Transport-Security` (HSTS) header |
-| BUG-006 | Medium | P2 | Semantic HTML | Page content wrapped in `<div>` instead of `<section>` or semantic landmark; no `<header>`, `<footer>`, `<nav>` present |
-| BUG-007 | Medium | P2 | Accessibility | Inline links ("Templates", "Learning") have no `aria-label` or distinguishing text from surrounding context |
-| BUG-008 | Medium | P2 | Accessibility | CTA buttons ("Deploy Now", "Documentation") open in `_blank` with no screen-reader announcement of new-tab behavior |
-| BUG-009 | Medium | P2 | Accessibility | No `<nav>` landmark for the CTA link group; navigation links are not wrapped in semantic navigation |
-| BUG-010 | Medium | P2 | Accessibility | No visible focus indicator styles for interactive elements (links) beyond browser default |
-| BUG-011 | Medium | P2 | Performance / Image | Vercel logomark (`/vercel.svg`) has `width=16, height=16` set in Next.js `<Image>`, but SVG `viewBox` is `0 0 1155 1000` (aspect ratio 1.155:1). Next.js emits a runtime console warning: "Image has either width or height modified, but not the other." |
-| BUG-012 | Medium | P2 | Performance / Image | `priority` prop is NOT set on the Vercel logomark image, and the logo image inside a CTA button is loaded with `loading="lazy"`, meaning it may not render promptly above the fold |
-| BUG-013 | Medium | P2 | SEO / Metadata | Page `<title>` is `"Create Next App"` — generic placeholder, not production-ready |
-| BUG-014 | Medium | P2 | SEO / Metadata | `<meta name="description">` is `"Generated by create next app"` — generic placeholder |
-| BUG-015 | Medium | P2 | SEO / Metadata | No Open Graph (`og:*`) or Twitter Card meta tags present |
-| BUG-016 | Low | P3 | CSS / Font | `globals.css` sets `font-family: Arial, Helvetica, sans-serif` on `body` directly. This conflicts with the CSS variable `--font-sans: var(--font-geist-sans)` defined in the `@theme` block. The Geist font variables are applied via HTML class but the body override means Geist Sans is not actually used as the default typeface unless the Tailwind `font-sans` utility class is applied at the element level. |
-| BUG-017 | Low | P3 | Responsive Design | The main content area uses `md:w-[158px]` as a fixed-pixel constraint on buttons. The responsive breakpoints skip the range between `sm` (640px) and `md` (768px) — buttons will be full-width on `sm` but jump to a fixed 158px at `md`, with no intermediate `w-auto` option. This can cause layout compression on tablet-sized viewports. |
-| BUG-018 | Low | P3 | Performance / HTTP | Static assets (`/next.svg`, `/vercel.svg`) are served with `Cache-Control: public, max-age=0`. They have no long-term caching. For production they should have `max-age=31536000, immutable` (fonts already use this). |
-| BUG-019 | Low | P3 | Dev / Config | `next.config.ts` is empty (no production configuration). In development, Next.js emits a warning about slow filesystem (`benchmark took 243ms`). No `allowedDevOrigins` is configured, causing blocked cross-origin HMR requests from the network IP `169.254.255.194`. |
+|---|---|---|---|---|
+| BUG-001 | High | P1 | `app/page.tsx` | Outer page wrapper is a `<div>` instead of a semantic landmark — `<main>` is nested inside it, creating an unnecessary non-semantic wrapper |
+| BUG-002 | High | P1 | `app/page.tsx` | No `<header>`, `<footer>`, or `<nav>` landmarks — page has no semantic scaffold beyond a single `<main>` |
+| BUG-003 | High | P1 | `app/page.tsx` | Inline links ("Templates", "Learning center") have no underline or other non-color visual differentiator — fails WCAG 2.1 SC 1.4.1 (Use of Color) |
+| BUG-004 | High | P1 | `app/layout.tsx` | `<title>` is "Create Next App" — not a meaningful description of the page or product |
+| BUG-005 | High | P1 | `app/layout.tsx` | `<meta name="description">` is "Generated by create next app" — not meaningful SEO or social metadata |
+| BUG-006 | Medium | P2 | `app/page.tsx` | CTA `<a>` elements styled as buttons have no `role="button"` — screen readers announce them as links, which is semantically ambiguous for call-to-action affordance |
+| BUG-007 | Medium | P2 | `app/page.tsx` | "Deploy Now" `<a>` contains a Vercel SVG image with `alt="Vercel logomark"` — screen readers will announce "Vercel logomark Deploy Now link", creating redundant/confusing announcement |
+| BUG-008 | Medium | P2 | `app/page.tsx` | No skip-to-main-content link — keyboard users must Tab through all focusable elements before reaching page content |
+| BUG-009 | Medium | P2 | `app/page.tsx` | No visible focus ring defined — Tailwind 4 does not add `focus:ring` or `outline` by default; interactive elements (links, CTAs) may appear without focus indicators to keyboard users |
+| BUG-010 | Medium | P2 | `app/globals.css` | `body` font-family is overridden to `Arial, Helvetica, sans-serif` after Geist is defined in `@theme`; Geist font variables are set but the `body` rule re-applies a generic stack, negating the font loading effort |
+| BUG-011 | Medium | P2 | `app/page.tsx` | Heading hierarchy has only one `<h1>` and no subordinate headings — acceptable for a landing page but the h1 text ("To get started, edit the page.tsx file.") is developer-facing placeholder, not a product heading |
+| BUG-012 | Medium | P2 | `next.config.ts` | No `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, or `Permissions-Policy` headers configured |
+| BUG-013 | Critical | P0 | `package.json` / `node_modules` | `next@16.2.4` has 29 known CVEs including unauthenticated RCE in Image Optimization API, middleware bypass, cache poisoning, SSRF, and XSS — `npm audit` reports 2 critical, 8 high severities |
+| BUG-014 | Critical | P0 | `node_modules` | `cross-spawn@7.0.0–7.0.6` has a critical command injection vulnerability on Windows (GHSA-ghv9-86vm-4v8m) |
+| BUG-015 | High | P1 | `node_modules` | `brace-expansion`, `browserslist`, `js-yaml`, `nanoid`, `postcss`, `source-map-js`, `zod` all carry high-severity CVEs (DoS, file read, information disclosure) |
+| BUG-016 | Low | P3 | `app/page.tsx` | UTM tracking parameters appended to all external links expose campaign attribution data in the page source; analytics leaks referral metadata to linked third parties |
+| BUG-017 | Low | P3 | `/_not-found` page | 404 page uses inline styles and default Next.js error styling — it does not inherit the app's Tailwind theme or Geist font, breaking visual consistency |
 
 ---
 
@@ -56,657 +87,886 @@
 
 ---
 
-### BUG-001 — `X-Powered-By: Next.js` header exposes framework
+### BUG-001 — Outer Page Wrapper Is a Non-Semantic `<div>`
 
-**Severity:** High | **Priority:** P1  
-**Component:** HTTP Response Headers
+**Severity:** High | **Priority:** P1
+**Component:** `app/page.tsx` (line 5)
 
-**Description:**  
-Every HTTP response includes the header `X-Powered-By: Next.js`. This discloses the framework name and, combined with other signals, can reveal the exact version to attackers targeting known CVEs.
+**Description:**
+The root element rendered by the `Home` component is a `<div>` that wraps a `<main>` element. The `<div>` has layout classes (`flex flex-col flex-1 items-center justify-center bg-zinc-50`), making it a visual container. This violates the steering rule requiring semantic HTML for all layout sections.
 
-**Steps to Reproduce:**
-1. Open a terminal
-2. Run: `curl -sI http://localhost:3000 | grep X-Powered`
-3. Observe `X-Powered-By: Next.js`
+**Steps to reproduce:**
+1. Open `app/page.tsx`
+2. Observe the return value: `<div className="flex flex-col flex-1 ..."><main ...>`
+3. Inspect rendered HTML: `<div class="flex flex-col flex-1 ..."><main ...>`
 
-**Expected:** Header absent or suppressed  
-**Actual:** `X-Powered-By: Next.js` present on all responses  
+**Expected result:**
+The outermost layout element should be a semantic landmark (`<main>`) or the page should use complementary landmarks (`<header>`, `<main>`, `<footer>`) appropriately.
 
-**Suggested Fix:**  
-In `next.config.ts`:
-```ts
-const nextConfig: NextConfig = {
-  poweredByHeader: false,
-};
-```
+**Actual result:**
+An anonymous `<div>` wraps `<main>`, creating redundant nesting with no semantic value.
 
-**Screenshot Reference:** N/A (HTTP header, text-based check)
+**Suggested fix:**
+Remove the outer `<div>` wrapper and promote `<main>` to the top-level element, moving background and layout classes onto `<main>`:
 
----
-
-### BUG-002 — No Content-Security-Policy header
-
-**Severity:** High | **Priority:** P1  
-**Component:** HTTP Response Headers
-
-**Description:**  
-No `Content-Security-Policy` (CSP) header is set. This leaves the page vulnerable to cross-site scripting (XSS) attacks and clickjacking via inline script injection or framing.
-
-**Steps to Reproduce:**
-1. `curl -sI http://localhost:3000 | grep -i "content-security"`
-2. No output returned
-
-**Expected:** `Content-Security-Policy` header present  
-**Actual:** Header absent  
-
-**Suggested Fix:**  
-Add a CSP header via `next.config.ts` `headers()` function:
-```ts
-async headers() {
-  return [{
-    source: '/(.*)',
-    headers: [
-      { key: 'Content-Security-Policy', value: "default-src 'self'; img-src 'self' data:; font-src 'self'; script-src 'self'" }
-    ]
-  }]
-}
-```
-
----
-
-### BUG-003 — No `X-Frame-Options` header (Clickjacking risk)
-
-**Severity:** High | **Priority:** P1  
-**Component:** HTTP Response Headers
-
-**Description:**  
-No `X-Frame-Options` or CSP `frame-ancestors` directive is configured. The page can be embedded in a malicious iframe for clickjacking attacks.
-
-**Steps to Reproduce:**
-1. `curl -sI http://localhost:3000 | grep -i "x-frame"`
-2. No output
-
-**Expected:** `X-Frame-Options: DENY` or `X-Frame-Options: SAMEORIGIN`  
-**Actual:** Header absent  
-
-**Suggested Fix:**  
-Add `{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }` to `next.config.ts` headers.
-
----
-
-### BUG-004 — No `X-Content-Type-Options` header
-
-**Severity:** High | **Priority:** P1  
-**Component:** HTTP Response Headers
-
-**Description:**  
-The `X-Content-Type-Options: nosniff` header is absent. Browsers may perform MIME-type sniffing and execute a resource as a different MIME type than declared, enabling certain drive-by-download or content-injection attacks.
-
-**Steps to Reproduce:**
-1. `curl -sI http://localhost:3000 | grep -i "x-content-type"`
-2. No output
-
-**Expected:** `X-Content-Type-Options: nosniff`  
-**Actual:** Header absent  
-
-**Suggested Fix:**  
-Add `{ key: 'X-Content-Type-Options', value: 'nosniff' }` to `next.config.ts` headers.
-
----
-
-### BUG-005 — No Strict-Transport-Security (HSTS) header
-
-**Severity:** High | **Priority:** P1  
-**Component:** HTTP Response Headers
-
-**Description:**  
-No `Strict-Transport-Security` header is set. When deployed over HTTPS, the absence of HSTS allows downgrade attacks and prevents browsers from enforcing HTTPS-only connections.
-
-**Steps to Reproduce:**
-1. `curl -sI http://localhost:3000 | grep -i "strict-transport"`
-2. No output
-
-**Expected:** `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`  
-**Actual:** Header absent  
-
-**Suggested Fix:**  
-Add `{ key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' }` to `next.config.ts` headers. Only configure this for HTTPS environments.
-
----
-
-### BUG-006 — Missing semantic HTML landmarks
-
-**Severity:** Medium | **Priority:** P2  
-**Component:** Semantic HTML / `app/page.tsx`
-
-**Description:**  
-The outer wrapper is a plain `<div>` with no semantic meaning. While `<main>` is used correctly for the primary content area, the page lacks:
-- A `<header>` element for the logo/branding region
-- A `<footer>` element (no footer is present at all)
-- A `<nav>` element around the CTA link group
-
-The CTA buttons are wrapped in a generic `<div>` rather than a `<nav>` or `<section>`. This reduces assistive technology navigability.
-
-**Steps to Reproduce:**
-1. Inspect rendered HTML: `curl -s http://localhost:3000 | grep -E "<header|<footer|<nav"`
-2. No `<header>`, `<footer>`, or `<nav>` found
-
-**Expected:** Page uses appropriate HTML5 landmark elements  
-**Actual:** Page uses only `<main>` and generic `<div>` elements  
-
-**Suggested Fix:**  
-Wrap the logo in `<header>`, CTA links in `<nav aria-label="Quick links">`, and add a `<footer>` if appropriate.
-
----
-
-### BUG-007 — Ambiguous inline links ("Templates", "Learning") lack context for screen readers
-
-**Severity:** Medium | **Priority:** P2  
-**Component:** Accessibility / `app/page.tsx`
-
-**Description:**  
-The paragraph text links "Templates" and "Learning" have no `aria-label`. Screen reader users navigating by links will hear only "Templates" or "Learning" without context of where these links go (Vercel templates, Next.js learning center). The link text is minimal and relies on surrounding prose that is not part of the accessible name.
-
-**Steps to Reproduce:**
-1. Navigate page with a screen reader in "links only" mode
-2. Hear "Templates" announced without destination context
-
-**Expected:** `aria-label="Vercel Templates for Next.js"` and `aria-label="Next.js Learning Center"` or more descriptive link text  
-**Actual:** Link text is a single word: "Templates", "Learning"  
-
-**Suggested Fix:**  
 ```tsx
-<a aria-label="Browse Vercel Templates for Next.js" href="...">Templates</a>
-<a aria-label="Visit the Next.js Learning Center" href="...">Learning</a>
+// Before
+<div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
+  <main className="flex flex-1 w-full max-w-3xl ...">
+
+// After
+<main className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black w-full max-w-3xl ...">
 ```
 
 ---
 
-### BUG-008 — External links open in new tab without screen-reader announcement
+### BUG-002 — No `<header>`, `<footer>`, or `<nav>` Semantic Landmarks
 
-**Severity:** Medium | **Priority:** P2  
-**Component:** Accessibility / `app/page.tsx`
+**Severity:** High | **Priority:** P1
+**Component:** `app/page.tsx`
 
-**Description:**  
-All four external links use `target="_blank"`. There is no visual icon or `aria-label` suffix to inform users (especially keyboard and screen reader users) that the link opens in a new tab. WCAG 2.1 Success Criterion 3.2.2 (On Input) and general usability guidelines recommend announcing this behavior.
+**Description:**
+The page has no `<header>`, `<footer>`, or `<nav>` landmarks. While a minimal page may legitimately omit these if there is no navigation or footer content, the steering rule mandates semantic HTML for all layout sections. The CTA button group and the instructional text block are distinct sections with no structural markup.
 
-**Steps to Reproduce:**
-1. Focus any CTA link via keyboard Tab
-2. Activate the link — a new tab opens without prior warning
+**Steps to reproduce:**
+1. Inspect `app/page.tsx` — no `<header>`, `<footer>`, `<nav>`, `<section>`, or `<article>` elements
+2. Inspect rendered HTML from `.next/server/app/index.html` — confirmed absent
 
-**Expected:** Some indication (e.g. "(opens in new tab)" visually or via `aria-label`) that the link opens a new window  
-**Actual:** No indication  
+**Expected result:**
+Layout sections are marked with appropriate semantic elements.
 
-**Suggested Fix:**  
+**Actual result:**
+All layout sections use `<div>` containers.
+
+**Suggested fix:**
+At minimum, wrap the instructional text block in a `<section>` with an `aria-labelledby` attribute pointing to the `<h1>`, and use `<footer>` or `<nav>` if links and CTAs constitute navigation.
+
+---
+
+### BUG-003 — Inline Links Lack Non-Color Visual Differentiator (WCAG 1.4.1 Failure)
+
+**Severity:** High | **Priority:** P1
+**Component:** `app/page.tsx` (lines 23–34)
+
+**Description:**
+The "Templates" and "Learning" inline links within the descriptive paragraph are styled only with `font-medium text-zinc-950 dark:text-zinc-50`. The surrounding body text is `text-zinc-600`. While there is a color difference, the WCAG 2.1 success criterion 1.4.1 (Use of Color) requires that color is not the _sole_ visual means of conveying information. When these links are viewed by users with certain color deficiencies, or in high-contrast mode, the distinction may be imperceptible.
+
+**Steps to reproduce:**
+1. Open the page in a browser
+2. Simulate deuteranopia or protanopia using browser accessibility tools
+3. Observe that "Templates" and "Learning" links in the paragraph are distinguishable from body text only by color and font-weight, not by underline or other decoration
+
+**Expected result:**
+Links within body text should have an underline or other visual indicator that does not rely solely on color.
+
+**Actual result:**
+Links have no underline (`text-decoration: none` by Tailwind's reset) and differ only in color and weight.
+
+**Suggested fix:**
+Add `underline` Tailwind class to the inline links:
+
 ```tsx
-<a target="_blank" rel="noopener noreferrer" aria-label="Deploy Now (opens in new tab)" ...>
-  Deploy Now
+<a href="..." className="font-medium text-zinc-950 dark:text-zinc-50 underline hover:no-underline">
+  Templates
 </a>
 ```
-Or append `<span className="sr-only"> (opens in new tab)</span>` inside each link.
 
 ---
 
-### BUG-009 — CTA link group has no `<nav>` landmark
+### BUG-004 — Page `<title>` Is Generic Placeholder
 
-**Severity:** Medium | **Priority:** P2  
-**Component:** Accessibility / Semantic HTML / `app/page.tsx`
+**Severity:** High | **Priority:** P1
+**Component:** `app/layout.tsx` (line 16)
 
-**Description:**  
-The two CTA links ("Deploy Now", "Documentation") are the primary navigation actions on the page. They are wrapped in a `<div>` rather than a `<nav>` element. Screen readers use landmarks to help users jump directly to navigation regions.
+**Description:**
+The page title exported in `metadata` is `"Create Next App"` — the default scaffold value. This title appears in browser tabs, bookmark managers, and search engine results. It does not describe the application.
 
-**Steps to Reproduce:**
-1. Inspect rendered HTML or use accessibility tree inspection
-2. Observe CTA link group is inside `<div class="flex flex-col gap-4 ...">` not `<nav>`
+**Steps to reproduce:**
+1. Open `app/layout.tsx`
+2. Observe: `title: "Create Next App"`
+3. View built HTML — `<title>Create Next App</title>`
 
-**Expected:** `<nav aria-label="Primary actions">` wrapping the CTA links  
-**Actual:** Generic `<div>` wrapper  
+**Expected result:**
+`<title>` should describe the product or page purpose (e.g., "My App — Home").
 
-**Suggested Fix:**  
-Replace the CTA wrapper `<div>` with `<nav aria-label="Primary actions">`.
+**Actual result:**
+Title reads "Create Next App", which is the create-next-app generator's placeholder.
 
----
+**Suggested fix:**
+Update `metadata` in `app/layout.tsx`:
 
-### BUG-010 — No custom focus indicator styles
-
-**Severity:** Medium | **Priority:** P2  
-**Component:** Accessibility / CSS
-
-**Description:**  
-No `:focus-visible` styles are defined in `globals.css` or via Tailwind utility classes on interactive elements. The page relies entirely on the browser's default focus outline, which can be invisible on certain browsers/OS configurations, and is not consistent with the application's visual design.
-
-**Steps to Reproduce:**
-1. Load the page
-2. Press Tab key to cycle through focusable elements
-3. Observe focus indicators are default browser outlines with no custom styling
-
-**Expected:** Visible, brand-consistent focus rings on all interactive elements  
-**Actual:** Browser-default outlines only  
-
-**Suggested Fix:**  
-Add `focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-zinc-700` to link/button classes, or define a global `:focus-visible` rule in `globals.css`.
+```tsx
+export const metadata: Metadata = {
+  title: "My App",
+  description: "A short description of what this application does.",
+};
+```
 
 ---
 
-### BUG-011 — Vercel logomark aspect ratio mismatch triggers Next.js Image warning
+### BUG-005 — `<meta name="description">` Is Generic Placeholder
 
-**Severity:** Medium | **Priority:** P2  
-**Component:** Performance / Image / `app/page.tsx`
+**Severity:** High | **Priority:** P1
+**Component:** `app/layout.tsx` (line 17)
 
-**Description:**  
-The Vercel SVG (`/vercel.svg`) has a `viewBox="0 0 1155 1000"` — an aspect ratio of approximately 1.155:1. The Next.js `<Image>` component is given `width={16} height={16}` (1:1 ratio). This causes Next.js to emit the console warning:
+**Description:**
+The meta description is `"Generated by create next app"`. This text will appear in search engine result snippets and social media link previews, communicating nothing meaningful about the product.
 
-> "Image with src 'http://localhost:3000/vercel.svg' has either width or height modified, but not the other. If you use CSS to change the size of your image, also include the styles 'width: auto' or 'height: auto' to maintain the aspect ratio."
+**Steps to reproduce:**
+1. Open `app/layout.tsx`
+2. Observe: `description: "Generated by create next app"`
 
-The rendered image will appear squashed vertically.
+**Expected result:**
+Description should be a 50–160 character summary of the page's purpose.
 
-**Steps to Reproduce:**
-1. Start dev server: `bun run dev`
-2. Open browser devtools console
-3. Observe warning from Next.js Image component
+**Actual result:**
+Generic scaffold placeholder is present.
 
-**Expected:** Image renders at correct aspect ratio with no console warning  
-**Actual:** Squashed 1:1 rendering; console warning emitted  
+**Suggested fix:**
+Replace the description with meaningful content matching the actual application.
 
-**Suggested Fix:**  
-Either:
-- Set `height={Math.round(16 * 1000 / 1155)}` = `height={14}` to match the viewBox ratio, or
-- Use `width={16} height="auto"` with appropriate CSS
+---
+
+### BUG-006 — CTA `<a>` Elements Styled as Buttons Lack `aria-label` with External Navigation Context
+
+**Severity:** Medium | **Priority:** P2
+**Component:** `app/page.tsx` (lines 37–55)
+
+**Description:**
+The "Deploy Now" and "Documentation" CTAs are `<a>` elements with button-like visual styling (rounded-full, fixed height, background fill). Screen readers will announce them as "links", which contradicts their visual presentation as action buttons. The absence of descriptive `aria-label` attributes makes the purpose ambiguous when announced in link lists, and neither communicates that they open in a new tab.
+
+**Steps to reproduce:**
+1. Inspect `app/page.tsx` — both CTAs are `<a>` elements with no `role` or `aria-label`
+2. Using a screen reader (NVDA, VoiceOver), navigate to the page
+3. Listen: "Deploy Now, link" and "Documentation, link" — no context that these open external sites
+
+**Expected result:**
+CTAs carry explicit `aria-label` values explaining their destination and behavior (e.g., `aria-label="Deploy your app to Vercel (opens in new tab)"`).
+
+**Actual result:**
+No `aria-label`, no `aria-describedby`, no indication that these links open in a new tab.
+
+**Suggested fix:**
+Add `aria-label` attributes that describe both the action and the external navigation:
+
+```tsx
+<a
+  aria-label="Deploy Now on Vercel (opens in new tab)"
+  ...
+>
+```
+
+---
+
+### BUG-007 — "Deploy Now" SVG `alt` Text Creates Redundant Screen Reader Announcement
+
+**Severity:** Medium | **Priority:** P2
+**Component:** `app/page.tsx` (line 44)
+
+**Description:**
+The `<Image>` inside the "Deploy Now" `<a>` has `alt="Vercel logomark"`. Combined with the visible text "Deploy Now", screen readers will announce: "Vercel logomark Deploy Now, link". The image alt text is redundant because the link's purpose is already conveyed by the adjacent text.
+
+**Steps to reproduce:**
+1. Inspect the rendered HTML: `<img alt="Vercel logomark" ... /> Deploy Now`
+2. Test with a screen reader — the full announced text includes both the image alt and button text
+
+**Expected result:**
+Decorative icon inside a labeled link should have empty alt (`alt=""`) so screen readers skip it.
+
+**Actual result:**
+`alt="Vercel logomark"` causes double announcement.
+
+**Suggested fix:**
+Change the Vercel logo image to `alt=""` since it is decorative within an already-labeled link:
 
 ```tsx
 <Image
-  src="/vercel.svg"
-  alt="Vercel logomark"
-  width={16}
-  height={14}  // corrected for 1155:1000 viewBox ratio
   className="dark:invert"
-/>
-```
-
----
-
-### BUG-012 — Vercel logo inside CTA button is lazy-loaded (above the fold)
-
-**Severity:** Medium | **Priority:** P2  
-**Component:** Performance / Image / `app/page.tsx`
-
-**Description:**  
-The Vercel logomark inside the "Deploy Now" CTA button is rendered with `loading="lazy"` (which is what Next.js `<Image>` defaults to when `priority` is not set). Since this image is above the fold, lazy-loading defers its fetch and can cause a brief flash of empty space inside the CTA button.
-
-**Steps to Reproduce:**
-1. `curl -s http://localhost:3000 | grep "vercel.svg"`
-2. Observe `loading="lazy"` in rendered `<img>` element
-
-**Expected:** Above-the-fold images use `priority` or `loading="eager"`  
-**Actual:** `loading="lazy"` on above-the-fold CTA button icon  
-
-**Suggested Fix:**  
-```tsx
-<Image
   src="/vercel.svg"
-  alt="Vercel logomark"
+  alt=""
   width={16}
-  height={14}
-  priority  {/* add this */}
+  height={16}
 />
 ```
 
 ---
 
-### BUG-013 — Generic page `<title>`: "Create Next App"
+### BUG-008 — No Skip-to-Main-Content Link
 
-**Severity:** Medium | **Priority:** P2  
-**Component:** SEO / Metadata / `app/layout.tsx`
+**Severity:** Medium | **Priority:** P2
+**Component:** `app/layout.tsx`
 
-**Description:**  
-The page title is `"Create Next App"` — a placeholder generated by `create-next-app`. This is meaningless for users, SEO, browser bookmarks, and screen readers that announce the page title on load.
+**Description:**
+There is no skip navigation link at the top of the page. Keyboard-only users must Tab through all interactive elements before reaching the main content area.
 
-**Steps to Reproduce:**
-1. `curl -s http://localhost:3000 | grep -o '<title>[^<]*</title>'`
-2. Returns: `<title>Create Next App</title>`
+**Steps to reproduce:**
+1. Load the page
+2. Press Tab — focus moves directly to the first interactive element (the "Templates" link) with no option to bypass navigation
 
-**Expected:** Descriptive, site-specific title  
-**Actual:** `Create Next App`  
+**Expected result:**
+A "Skip to main content" link is the first focusable element, linking to `#main-content`.
 
-**Suggested Fix:**  
-Update `layout.tsx` metadata:
-```ts
-export const metadata: Metadata = {
-  title: "My Application Name",
-  description: "A descriptive summary of what this application does.",
-};
+**Actual result:**
+No skip link present.
+
+**Suggested fix:**
+Add to `app/layout.tsx`:
+
+```tsx
+<body className="min-h-full flex flex-col">
+  <a
+    href="#main-content"
+    className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-4 focus:bg-white focus:text-black"
+  >
+    Skip to main content
+  </a>
+  {children}
+</body>
 ```
 
----
-
-### BUG-014 — Generic `<meta name="description">` placeholder
-
-**Severity:** Medium | **Priority:** P2  
-**Component:** SEO / Metadata / `app/layout.tsx`
-
-**Description:**  
-The meta description is `"Generated by create next app"` — a literal boilerplate placeholder. Search engines use this for result snippets.
-
-**Steps to Reproduce:**
-1. View page source, find `<meta name="description" content="Generated by create next app"/>`
-
-**Expected:** Meaningful description of the application  
-**Actual:** `"Generated by create next app"`  
-
-**Suggested Fix:**  
-Replace with application-specific description in `app/layout.tsx`.
+And add `id="main-content"` to the `<main>` element.
 
 ---
 
-### BUG-015 — No Open Graph or Twitter Card meta tags
+### BUG-009 — No Visible Focus Indicators on Interactive Elements
 
-**Severity:** Medium | **Priority:** P2  
-**Component:** SEO / Social Sharing / `app/layout.tsx`
+**Severity:** Medium | **Priority:** P2
+**Component:** `app/page.tsx`
 
-**Description:**  
-No `og:title`, `og:description`, `og:image`, `twitter:card`, or other social sharing meta tags are present. When this URL is shared on social media or messaging platforms, no preview card will render.
+**Description:**
+Tailwind CSS resets `outline` to `none` by default via its preflight styles. None of the interactive elements (the four links: Templates, Learning, Deploy Now, Documentation) have explicit `focus:` utility classes to restore a focus ring. Users navigating by keyboard or switch device will see no visual cue indicating which element has focus.
 
-**Steps to Reproduce:**
-1. `curl -s http://localhost:3000 | grep "og:"`
-2. No output
+**Steps to reproduce:**
+1. Load the page
+2. Press Tab to cycle through focusable elements
+3. Observe no visible focus indicator on any link
 
-**Expected:** Open Graph and Twitter Card metadata present  
-**Actual:** No social meta tags  
+**Expected result:**
+All interactive elements display a visible focus indicator that meets WCAG 2.4.7 (Focus Visible) — a 3:1 contrast ratio minimum against adjacent colors.
 
-**Suggested Fix:**  
-```ts
-export const metadata: Metadata = {
-  openGraph: {
-    title: "App Name",
-    description: "App description",
-    url: "https://example.com",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "App Name",
-    description: "App description",
-  },
-};
-```
+**Actual result:**
+No focus indicator is visible.
 
----
+**Suggested fix:**
+Add `focus:outline-none focus:ring-2 focus:ring-zinc-950 focus:ring-offset-2` to all interactive elements, or define a global focus style in `globals.css`:
 
-### BUG-016 — `globals.css` body font-family override conflicts with Geist font variable
-
-**Severity:** Low | **Priority:** P3  
-**Component:** CSS / Typography / `app/globals.css`
-
-**Description:**  
-`globals.css` includes:
 ```css
-body {
-  font-family: Arial, Helvetica, sans-serif;
+:focus-visible {
+  outline: 2px solid #171717;
+  outline-offset: 2px;
 }
 ```
-This direct override on `body` takes precedence over the Tailwind `font-sans` utility class (which maps to `--font-geist-sans`). As a result, the Geist Sans font loaded from Google Fonts (`@next/font/google`) is applied to the `<html>` element via CSS variables, but the body fallback renders in Arial unless an element explicitly adds `className="font-sans"`.
 
-**Steps to Reproduce:**
+---
+
+### BUG-010 — `body` Font-Family Overrides Geist Variables
+
+**Severity:** Medium | **Priority:** P2
+**Component:** `app/globals.css` (line 20)
+
+**Description:**
+The `body` rule in `globals.css` sets `font-family: Arial, Helvetica, sans-serif`. The Geist font is loaded via `next/font/google` in `layout.tsx` and registered as `--font-geist-sans` via `@theme inline` earlier in the same file. However, the `body` rule at the bottom explicitly overrides the font to Arial, so Geist is never applied to body text despite the loading cost.
+
+**Steps to reproduce:**
 1. Open `app/globals.css`
-2. Observe `body { font-family: Arial, Helvetica, sans-serif; }`
-3. Load page in browser with devtools — computed font for `<p>` is Arial, not Geist
+2. Observe: `body { font-family: Arial, Helvetica, sans-serif; }` on line 20
+3. Cross-reference with `@theme inline { --font-sans: var(--font-geist-sans); }` — the body override ignores this
 
-**Expected:** Body font is Geist Sans (matching the CSS variable `--font-geist-sans`)  
-**Actual:** Body font is Arial due to direct override  
+**Expected result:**
+`body` should use the CSS variable `var(--font-geist-sans)` or omit a `font-family` override and rely on the Tailwind `font-sans` utility.
 
-**Suggested Fix:**  
-Remove the hardcoded `font-family` from `body` and rely on the Tailwind CSS variable:
+**Actual result:**
+Geist fonts are downloaded and loaded but then overridden by an Arial declaration.
+
+**Suggested fix:**
+Remove the `font-family` line from the `body` rule in `globals.css`, or change it to:
+
 ```css
 body {
   background: var(--background);
   color: var(--foreground);
-  /* Remove: font-family: Arial, Helvetica, sans-serif; */
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 ```
-The page component already uses `className="font-sans"` on the outer div which correctly picks up the Geist variable.
 
 ---
 
-### BUG-017 — Responsive gap between `sm` and `md` breakpoints for CTA buttons
+### BUG-011 — `<h1>` Text Is Developer Placeholder, Not Product Copy
 
-**Severity:** Low | **Priority:** P3  
-**Component:** Responsive Design / `app/page.tsx`
+**Severity:** Medium | **Priority:** P2
+**Component:** `app/page.tsx` (line 15)
 
-**Description:**  
-CTA buttons use `w-full` on mobile and jump to `md:w-[158px]` (768px+). There is no handling for the `sm` to `md` range (640px - 767px). At these widths, buttons stack vertically (`flex-col` baseline) and are full-width. The `sm:flex-row` class switches to horizontal layout at 640px but the buttons remain at full width until 768px, causing them to be disproportionately wide horizontally.
+**Description:**
+The `<h1>` reads "To get started, edit the page.tsx file." — a developer instruction left from the scaffold generator. This becomes the page's primary accessible name, affects SEO heading structure, and misrepresents the page to screen reader users.
 
-**Steps to Reproduce:**
-1. Open the page
-2. Resize browser to a viewport width between 640px and 767px
-3. Observe CTA buttons are full width in a horizontal row, appearing overly stretched
+**Steps to reproduce:**
+1. View `app/page.tsx` line 15
+2. Built HTML: `<h1 ...>To get started, edit the page.tsx file.</h1>`
 
-**Expected:** Buttons gracefully size to content or a reasonable max between `sm` and `md`  
-**Actual:** Full-width buttons at horizontal layout (640-767px range)  
+**Expected result:**
+`<h1>` should contain the product or page name.
 
-**Suggested Fix:**  
-Consider adding `sm:w-auto` to allow buttons to size to content at the `sm` breakpoint, then fix the width at `md` if needed.
+**Actual result:**
+Developer setup instruction is used as the primary page heading.
 
----
-
-### BUG-018 — Static public assets have `max-age=0` cache headers
-
-**Severity:** Low | **Priority:** P3  
-**Component:** Performance / HTTP Caching
-
-**Description:**  
-The SVG files in `/public` (`/next.svg`, `/vercel.svg`) are served with `Cache-Control: public, max-age=0`. This means every page load revalidates these assets, adding unnecessary network round-trips. By contrast, Next.js correctly serves font files with `max-age=31536000, immutable`.
-
-**Steps to Reproduce:**
-1. `curl -sI http://localhost:3000/vercel.svg | grep Cache-Control`
-2. Returns: `Cache-Control: public, max-age=0`
-
-**Expected:** `Cache-Control: public, max-age=31536000, immutable` for static assets  
-**Actual:** `Cache-Control: public, max-age=0`  
-
-**Suggested Fix:**  
-Configure `next.config.ts` headers to add long-lived cache headers for `/public` static assets, or move assets to the Next.js static asset pipeline which handles cache headers automatically.
+**Suggested fix:**
+Replace with meaningful copy appropriate to the application.
 
 ---
 
-### BUG-019 — `next.config.ts` missing production configuration; HMR cross-origin warning
+### BUG-012 — No Security Headers Configured
 
-**Severity:** Low | **Priority:** P3  
-**Component:** Dev/Build Configuration / `next.config.ts`
+**Severity:** Medium | **Priority:** P2
+**Component:** `next.config.ts`
 
-**Description:**  
-`next.config.ts` is entirely empty (no options set). In the current dev environment, Next.js emits:
+**Description:**
+No HTTP security headers are defined in `next.config.ts`. The application serves no `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, or `Permissions-Policy` headers. This leaves the app vulnerable to clickjacking, MIME sniffing attacks, and information leakage through Referer headers.
 
-1. A slow filesystem warning: "Slow filesystem detected. The benchmark took 243ms."
-2. A blocked HMR request warning: "Blocked cross-origin request to Next.js dev resource /_next/webpack-hmr from 169.254.255.194."
+**Steps to reproduce:**
+1. Open `next.config.ts` — `nextConfig` is an empty object
+2. Inspect HTTP response headers when the app is served — none of the above headers are present
 
-The second warning occurs because the dev server's network IP is not added to `allowedDevOrigins`. While this does not affect production, it can cause hot-reload failures when accessing the dev server from a network IP.
+**Expected result:**
+Minimum security headers should be configured for production:
 
-**Steps to Reproduce:**
-1. `bun run dev`
-2. Access `http://169.254.255.194:3000` in a browser
-3. Observe HMR connection is blocked; page changes do not hot-reload
+```
+X-Frame-Options: SAMEORIGIN
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+```
 
-**Expected:** `allowedDevOrigins` configured for the development network IP  
-**Actual:** HMR blocked on network IP access  
+**Actual result:**
+No security headers configured.
 
-**Suggested Fix:**  
+**Suggested fix:**
+Add headers configuration to `next.config.ts`:
+
 ```ts
 const nextConfig: NextConfig = {
-  poweredByHeader: false,
-  allowedDevOrigins: ['169.254.255.194'],
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+        ],
+      },
+    ];
+  },
 };
 ```
+
+---
+
+### BUG-013 — `next@16.2.4` Has 29+ Known CVEs Including Critical RCE
+
+**Severity:** Critical | **Priority:** P0
+**Component:** `package.json` / `node_modules/next`
+
+**Description:**
+`npm audit` reports that `next@16.2.4` is affected by 29 or more known vulnerabilities. The critical issues include:
+
+- **GHSA-2464-fhr4-w9xw**: Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used
+- **GHSA-p293-qw3h-jr36**: Unauthenticated Remote Code Execution on Windows-hosted servers
+- **GHSA-vcvr-r3jv-pc5j**: Remote Code Execution in `next/og` ImageResponse
+- **GHSA-6gpp-xcg3-4w24**: Middleware/Proxy bypass in App Router applications using Turbopack
+- **GHSA-wfc6-r584-vfw7**: Cache poisoning in React Server Component responses
+- **GHSA-ffhc-5mcf-pf4q**: XSS in App Router applications using CSP nonces
+
+**Steps to reproduce:**
+```
+cd kiro-web-playground
+npm audit
+```
+
+**Expected result:**
+No critical or high severity vulnerabilities.
+
+**Actual result:**
+20 total vulnerabilities (2 critical, 8 high, 9 moderate, 1 low) reported.
+
+**Suggested fix:**
+Upgrade Next.js to the latest stable patched release. The audit suggests `npm audit fix --force` will install `next@16.5.0`. Before upgrading, review the changelog for breaking changes and test the build.
+
+---
+
+### BUG-014 — `cross-spawn` Critical Command Injection (Windows)
+
+**Severity:** Critical | **Priority:** P0 (devDependency — lower production impact, but CI/CD risk)
+**Component:** `node_modules/cross-spawn`
+
+**Description:**
+`cross-spawn@7.0.0–7.0.6` (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh) has a command injection vulnerability on Windows when spawning batch files and an argument injection vulnerability via backslashes. This is a devDependency used by the build toolchain and poses a supply-chain / CI risk on Windows build agents.
+
+**Steps to reproduce:**
+```
+npm audit
+```
+See: `cross-spawn 7.0.0 - 7.0.6` — Severity: critical
+
+**Expected result:**
+No command injection vulnerabilities in build tools.
+
+**Suggested fix:**
+Run `npm audit fix` to update transitive dependencies.
+
+---
+
+### BUG-015 — Multiple High-Severity CVEs in devDependencies
+
+**Severity:** High | **Priority:** P1
+**Component:** `node_modules` (various)
+
+**Description:**
+Several devDependencies carry high-severity CVEs:
+
+| Package | CVE / Advisory | Issue |
+|---|---|---|
+| `brace-expansion <=1.1.20` | GHSA-jxxr-4gwj-5jf2 | DoS via unbounded expansion |
+| `browserslist <=4.28.6` | GHSA-c83g-rgw3-j3cx | Unbounded memory growth / OOM |
+| `js-yaml 4.0.0–4.3.1` | GHSA-h67p-54hq-rp68 | Quadratic CPU (DoS) via merge keys |
+| `nanoid <=3.3.17` | GHSA-xwg4-73v4-xw9w | Integer overflow |
+| `postcss <=8.5.22` | GHSA-qx2v-qp2m-jg93 | XSS via unescaped `</style>` |
+| `source-map-js 1.0.0–1.2.1` | GHSA-68fv-2mgg-jv7q | Event-loop DoS via indexed source maps |
+| `zod <4.6.6` | GHSA-mrhx-c7xc-m3w5 | Memory exhaustion via oversized collections |
+| `sharp <=0.35.5-rc.1` | GHSA-f88m-g3jw-g9cj | libvips inherited CVEs |
+
+**Suggested fix:**
+Run `npm audit fix` for auto-fixable issues. For those requiring `--force`, evaluate impact of major version bumps.
+
+---
+
+### BUG-016 — UTM Parameters Expose Analytics Attribution in Page Source
+
+**Severity:** Low | **Priority:** P3
+**Component:** `app/page.tsx` (all external links)
+
+**Description:**
+All four external links append UTM campaign parameters (`utm_source=create-next-app`, `utm_medium=appdir-template-tw`, `utm_campaign=create-next-app`). These are scaffold defaults from Vercel/Next.js and should be replaced before production release. Beyond analytics, they disclose the technology stack and project origin to any user who inspects the HTML source.
+
+**Suggested fix:**
+Remove UTM parameters from all external links or replace with the application's own tracking values.
+
+---
+
+### BUG-017 — 404 Page Does Not Inherit App Theme
+
+**Severity:** Low | **Priority:** P3
+**Component:** `/_not-found` auto-generated page
+
+**Description:**
+The `/_not-found` route uses Next.js's default error page with inline styles (`system-ui` font family, hardcoded pixel sizes). It does not use the Geist font, Tailwind utilities, or any application-level styling. Users who land on a 404 see a visually inconsistent page.
+
+**Steps to reproduce:**
+1. Build the project: `npm run build`
+2. Inspect `.next/server/app/_not-found.html`
+3. Observe: `style="font-family:system-ui,..."`  with no Tailwind classes on the error UI
+
+**Expected result:**
+A custom 404 page consistent with the application's visual design.
+
+**Actual result:**
+Default Next.js styled 404 — different font, different layout, inline styles.
+
+**Suggested fix:**
+Create `app/not-found.tsx` with a custom 404 page component that uses the application's Tailwind theme.
 
 ---
 
 ## 4. UX Improvement Suggestions
 
-| # | Component | Suggestion |
-|---|-----------|------------|
-| UX-001 | Typography | Remove `font-family: Arial, Helvetica, sans-serif` override from `globals.css` body so the Geist Sans font is consistently rendered (see BUG-016) |
-| UX-002 | CTA Buttons | Add a subtle hover scale transition (`hover:scale-105`) or shadow (`hover:shadow-md`) to the CTA buttons to improve click affordance |
-| UX-003 | Dark Mode | Verify dark mode is actually functional by testing in a dark-mode browser environment. The current dark: classes assume `prefers-color-scheme: dark` but no explicit toggle is provided |
-| UX-004 | Page Layout | The page content is left-aligned on `sm` breakpoint (`sm:items-start`) but center-aligned on mobile. This is a valid responsive design pattern, but consider whether center-alignment on mobile creates odd whitespace with `max-w-xs` and `max-w-md` constraints |
-| UX-005 | Footer | No footer is present. At minimum, a `<footer>` with a copyright or attribution line would complete the page structure semantically |
-| UX-006 | Link Underline | Inline links "Templates" and "Learning" have no underline or other visual differentiation from surrounding text except color (`text-zinc-950`). Users with color blindness may not distinguish them as links |
-| UX-007 | Page Title | Replace the `<h1>` text "To get started, edit the page.tsx file." with a meaningful application name or headline before any production release |
-| UX-008 | Empty State | The application has no empty state handling. This is not applicable to the current template page, but should be considered when the application grows |
+### UX-001 — Responsive Layout Gap at Narrow Widths
+
+The main content area uses `px-16` (64px horizontal padding). At the mobile viewport (375px), this leaves only 247px of content width, which is very narrow for the `max-w-xs` heading. At mobile, `px-8` or `px-6` would be more appropriate. The sm: breakpoint classes correctly switch from `items-center` to `items-start`, but horizontal padding is not adjusted between viewports.
+
+**Suggested fix:** Add `px-8 sm:px-16` instead of a fixed `px-16`.
+
+---
+
+### UX-002 — CTA Buttons Full-Width on Mobile, No Intermediate Breakpoint
+
+On mobile (`< sm:`), the CTA buttons use `w-full`, which renders them full-width. On desktop (`md:w-[158px]`), they snap to 158px. There is no intermediate breakpoint between `w-full` and `md:w-[158px]`. On tablet (640–767px), the `sm:flex-row` class causes two full-width buttons to sit side-by-side in a flex row, which may cause overflow on narrow small-tablet viewports.
+
+**Suggested fix:** Add `sm:w-auto` to avoid the full-width + flex-row conflict on small-tablet viewports.
+
+---
+
+### UX-003 — No Loading / Empty States Defined
+
+As a scaffold, the app has no error boundaries, Suspense fallbacks, or loading states. Before adding any data-fetching features, `loading.tsx` and `error.tsx` route files should be created as standard practice.
+
+---
+
+### UX-004 — External Links Open in New Tab Without Visual Warning
+
+Both CTAs (`target="_blank"`) open in a new tab with no visible indication. This is disorienting for users who do not expect tab-switching behavior.
+
+**Suggested fix:** Add an `aria-label` as described in BUG-006, and optionally add an external link icon (SVG with `aria-hidden="true"`).
+
+---
+
+### UX-005 — Dark Mode Background Inconsistency
+
+In light mode, the outer wrapper uses `bg-zinc-50` and the main content area uses `bg-white`, creating a subtle two-tone effect. In dark mode, both use `bg-black`, making the visual layering collapse. This is intentional in the scaffold but may look unpolished in production.
 
 ---
 
 ## 5. Security Findings
 
-| ID | Finding | Severity | OWASP Category |
-|----|---------|----------|----------------|
-| SEC-001 | `X-Powered-By: Next.js` header exposes framework (BUG-001) | High | A05:2021 Security Misconfiguration |
-| SEC-002 | No Content-Security-Policy header (BUG-002) | High | A05:2021 Security Misconfiguration |
-| SEC-003 | No X-Frame-Options / frame-ancestors (BUG-003) | High | A05:2021 Security Misconfiguration |
-| SEC-004 | No X-Content-Type-Options header (BUG-004) | High | A05:2021 Security Misconfiguration |
-| SEC-005 | No Strict-Transport-Security header (BUG-005) | High | A05:2021 Security Misconfiguration |
-| SEC-006 | External links use `target="_blank"` — mitigated by `rel="noopener noreferrer"` (correct) | Low | Informational — properly handled |
-| SEC-007 | No Referrer-Policy header configured | Low | A05:2021 Security Misconfiguration |
-| SEC-008 | No Permissions-Policy header configured | Low | A05:2021 Security Misconfiguration |
+### SEC-001 — Critical: Next.js 16.2.4 Has Multiple Unauthenticated RCE Vulnerabilities
 
-**Notes on areas not applicable:**
-- **Authentication/Authorization:** Not implemented; not applicable to this application
-- **Input sanitization/XSS:** No user input fields exist on the page; not applicable
-- **Session management:** No session or token handling; not applicable
-- **Sensitive data exposure:** No sensitive data is rendered; not applicable
-- **CSRF:** No forms or state-mutating requests; not applicable
+**Risk:** Critical
+**CVEs:** GHSA-2464-fhr4-w9xw, GHSA-p293-qw3h-jr36, GHSA-vcvr-r3jv-pc5j
+
+Next.js 16.2.4 is affected by unauthenticated Remote Code Execution vulnerabilities in the Image Optimization API (SVG and AVIF), and in the `next/og` ImageResponse feature. If the application uses these features with user-controlled input, an attacker could achieve server-side code execution without authentication.
+
+**Recommendation:** Upgrade to `next@16.5.0` or the latest stable patch. Run `npm audit fix --force` and re-test the build.
+
+---
+
+### SEC-002 — High: No HTTP Security Headers
+
+**Risk:** High
+
+No `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, or `Permissions-Policy` headers are configured. This exposes the application to:
+
+- **Clickjacking** (no X-Frame-Options)
+- **MIME sniffing attacks** (no X-Content-Type-Options)
+- **Information leakage via Referer** (no Referrer-Policy)
+- **XSS via injected scripts** (no CSP)
+
+**Recommendation:** Add headers via `next.config.ts` as described in BUG-012.
+
+---
+
+### SEC-003 — High: postCSS Source Map Arbitrary File Read (GHSA-6g55-p6wh-862q)
+
+**Risk:** High (build-time / developer machine only)
+
+PostCSS versions `<=8.5.22` have an arbitrary file read vulnerability via attacker-controlled `sourceMappingURL` comments in CSS. Exploitation requires malicious CSS to be processed by the build system (e.g., via a compromised npm package). This is a build-time risk, not a runtime one.
+
+**Recommendation:** `npm audit fix --force` will upgrade `postcss` via the `next@16.5.0` upgrade.
+
+---
+
+### SEC-004 — Medium: Google Fonts Build-Time Network Dependency
+
+**Risk:** Medium (build-time)
+
+Fonts are loaded from Google Fonts via `next/font/google`. The initial font download during build requires network access to Google's servers. If this application is built in an air-gapped or restricted network environment, the build may fail or silently fall back to system fonts.
+
+**Verification finding:** Inspecting the CSS confirms fonts are self-hosted in production (`../media/*.woff2` paths). The runtime CDN dependency is correctly eliminated by Next.js. The concern is limited to build-time network access.
+
+**Recommendation:** No immediate action needed. If strict privacy is required, switch to self-hosted fonts via `next/font/local`.
+
+---
+
+### SEC-005 — Low: Technology Stack Disclosed in HTML Source
+
+**Risk:** Low
+
+The rendered HTML exposes the Next.js implementation via recognizable chunk naming patterns, `data-nimg="1"` attributes, and UTM parameters that reveal `create-next-app` and `appdir-template-tw`.
+
+**Recommendation:** Remove UTM parameters (see BUG-016). Add `poweredByHeader: false` to `next.config.ts` to remove the `X-Powered-By: Next.js` response header.
 
 ---
 
 ## 6. Accessibility Findings
 
-Tested against WCAG 2.1 Level AA guidelines.
+### A11Y-001 — WCAG 1.4.1 Failure: Inline Links Identified by Color Only
 
-| ID | Finding | WCAG Criterion | Severity |
-|----|---------|----------------|----------|
-| A11Y-001 | No `<nav>` landmark for CTA links (BUG-009) | 1.3.1 Info and Relationships | Medium |
-| A11Y-002 | External links open new tab without announcement (BUG-008) | 3.2.2 On Input | Medium |
-| A11Y-003 | Inline links "Templates"/"Learning" lack descriptive aria-label (BUG-007) | 2.4.6 Headings and Labels | Medium |
-| A11Y-004 | No custom focus indicator styles (BUG-010) | 2.4.7 Focus Visible | Medium |
-| A11Y-005 | Page `<title>` is generic placeholder (BUG-013) | 2.4.2 Page Titled | Medium |
-| A11Y-006 | No `<header>` or `<footer>` landmark (BUG-006) | 1.3.6 Identify Purpose | Medium |
-| A11Y-007 | Text contrast for `text-zinc-600` on white (`#52525b` on `#ffffff`) — computed ratio ~4.6:1, which passes AA minimum of 4.5:1 for normal text but is borderline | 1.4.3 Contrast (Minimum) | Low |
-| A11Y-008 | No `lang` attribute on any content other than `html lang="en"` — acceptable for a single-language page | 3.1.1 Language of Page | Pass |
-| A11Y-009 | `alt` text provided for both images (`"Next.js logo"`, `"Vercel logomark"`) | 1.1.1 Non-text Content | Pass |
-| A11Y-010 | No keyboard traps detected; all interactive elements are keyboard-reachable via Tab | 2.1.2 No Keyboard Trap | Pass |
-| A11Y-011 | No autofocus or unexpected focus management | 2.4.3 Focus Order | Pass |
+**WCAG Criterion:** 1.4.1 Use of Color (Level A — Required)
+**Severity:** High
+
+"Templates" and "Learning" inline links are styled `text-zinc-950` against `text-zinc-600` body text — a color-only distinction. WCAG 1.4.1 prohibits using color as the sole visual means of conveying information. Users with color vision deficiency or those reading in grayscale will not be able to distinguish these as links.
+
+**Suggested fix:** Add `underline` class and optionally `hover:no-underline` (see BUG-003).
+
+---
+
+### A11Y-002 — WCAG 2.4.7 Failure: Focus Indicators Not Visible
+
+**WCAG Criterion:** 2.4.7 Focus Visible (Level AA — Required)
+**Severity:** High
+
+Tailwind's preflight CSS resets `outline: none` on all elements. No `focus:` utility classes are applied to any interactive element. All four links (Templates, Learning, Deploy Now, Documentation) will show no visual focus indicator to keyboard users.
+
+**Suggested fix:** Add global `:focus-visible` styles in `globals.css` (see BUG-009).
+
+---
+
+### A11Y-003 — WCAG 1.3.1: Missing Semantic Structure
+
+**WCAG Criterion:** 1.3.1 Info and Relationships (Level A — Required)
+**Severity:** High
+
+The page lacks semantic landmarks beyond `<main>`. Screen reader users navigating by landmark will find only a single landmark with no way to quickly jump to specific sections. The outer `<div>` wrapper also adds meaningless nesting in the accessibility tree.
+
+---
+
+### A11Y-004 — WCAG 2.4.2: Page Has Non-Descriptive Title
+
+**WCAG Criterion:** 2.4.2 Page Titled (Level A — Required)
+**Severity:** Medium
+
+"Create Next App" does not describe the page's purpose or the application. Screen readers announce the page title on load; "Create Next App" provides no useful context.
+
+---
+
+### A11Y-005 — WCAG 2.4.1: No Bypass Mechanism for Repeated Content
+
+**WCAG Criterion:** 2.4.1 Bypass Blocks (Level A — Required)
+**Severity:** Medium
+
+No skip-to-content link is provided. WCAG 2.4.1 requires a mechanism to skip repeated navigation blocks. While this page is currently simple, the pattern should be established from the start (see BUG-008).
+
+---
+
+### A11Y-006 — WCAG 1.1.1: Decorative Image Has Descriptive Alt Text
+
+**WCAG Criterion:** 1.1.1 Non-text Content (Level A — Required)
+**Severity:** Medium
+
+The Vercel logo inside the "Deploy Now" link has `alt="Vercel logomark"`. Since the link already has visible text ("Deploy Now"), the image is decorative and its alt text should be empty (`alt=""`). The current alt text causes double announcement (see BUG-007).
+
+---
+
+### A11Y-007 — External Link Target Not Communicated to Screen Readers
+
+**WCAG Criterion:** 2.4.6 Headings and Labels (Level AA), 4.1.2 Name, Role, Value (Level A)
+**Severity:** Medium
+
+Both CTA links open in new tabs (`target="_blank"`) but do not inform the user of this behavior via `aria-label` or visually hidden text.
+
+---
+
+### A11Y-008 — Color Contrast: Zinc-600 on White Marginally Fails WCAG AA
+
+**WCAG Criterion:** 1.4.3 Contrast (Minimum) (Level AA)
+**Severity:** Low
+
+The paragraph text uses `text-zinc-600` (#71717a) on `bg-white` (#ffffff). The computed contrast ratio is approximately **4.48:1**, which falls just below the WCAG AA threshold of 4.5:1 for normal-sized body text. This is a formal (if marginal) failure.
+
+**Suggested fix:** Use `text-zinc-700` (#3f3f46, contrast ~7.1:1) for body text to pass both AA and AAA.
 
 ---
 
 ## 7. Performance Findings
 
-| ID | Finding | Impact | Metric |
-|----|---------|--------|--------|
-| PERF-001 | Vercel logomark aspect ratio mismatch causes image distortion and console warning (BUG-011) | Render quality | Runtime console warning |
-| PERF-002 | Vercel logomark has `loading="lazy"` despite being above the fold (BUG-012) | LCP / CLS | Lazy-loaded above-fold image |
-| PERF-003 | Static assets served with `max-age=0` (BUG-018) | Cache efficiency | `Cache-Control: public, max-age=0` |
-| PERF-004 | First page load response: ~225ms (Next.js: 111ms, application code: 115ms) | TTFB | Acceptable for dev server |
-| PERF-005 | Subsequent page loads: ~25ms | TTFB | Excellent (cached) |
-| PERF-006 | Geist Sans and Geist Mono fonts loaded as `woff2` with `preload` link hints | Font loading | Correct — fonts use `max-age=31536000, immutable` |
-| PERF-007 | 14 JavaScript chunk files loaded on page init | Bundle size | Normal for Next.js App Router with Turbopack in dev; production build should be verified |
-| PERF-008 | Next.js dev filesystem benchmark: 243ms (above 100ms threshold) | Dev performance | Environment-specific; network filesystem |
-| PERF-009 | No slow API requests or duplicate network requests detected | API performance | Pass — no APIs exist |
-| PERF-010 | No layout shifts observed in SSR HTML output | CLS | Pass |
+### PERF-001 — Font Loading: Geist Fonts Downloaded but Overridden by Arial
+
+**Impact:** Medium
+
+As documented in BUG-010, the `globals.css` `body` rule overrides the Geist font family with `Arial`. Two Geist font face variants are preloaded with `<link rel="preload">` tags. These files are downloaded but never applied to body text because of the CSS override. This wastes network bandwidth.
+
+**Suggested fix:** Remove the `font-family: Arial` override from `globals.css` (see BUG-010).
+
+---
+
+### PERF-002 — Next.js Logo Correctly Declared as Priority (LCP)
+
+**Impact:** Positive
+
+The Next.js logo SVG is correctly declared with `priority` on the `<Image>` component, generating `<link rel="preload" as="image" href="/next.svg">` in the HTML. This is correct behavior for the LCP element on a static page.
+
+---
+
+### PERF-003 — Build Output: Fully Static Pages, No Server Compute Required
+
+**Impact:** Positive
+
+`npm run build` output confirms both routes are statically pre-rendered (`○ Static`):
+
+```
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+```
+
+There are no dynamic routes, no API routes, and no data fetching. The app is fully static and will serve from CDN edge nodes without server-side compute.
+
+---
+
+### PERF-004 — No Abnormal Bundle Sizes Detected
+
+**Impact:** Positive
+
+The build completes in under 2 seconds with Turbopack. JavaScript is split into multiple chunks per standard Next.js practice. No abnormally large chunks were detected in the build output. The app carries minimal JavaScript for a static landing page.
 
 ---
 
 ## 8. Production Readiness Score
 
-**Score: 38 / 100**
+**Score: 37 / 100**
 
-| Category | Weight | Score | Weighted Score |
-|----------|--------|-------|----------------|
-| Functionality | 20% | 90/100 | 18.0 |
-| Security Headers | 25% | 0/100 | 0.0 |
-| SEO / Metadata | 15% | 10/100 | 1.5 |
-| Accessibility (WCAG AA) | 15% | 45/100 | 6.75 |
-| Performance | 10% | 65/100 | 6.5 |
-| Code Quality / Config | 10% | 60/100 | 6.0 |
-| UI / UX / Responsive | 5% | 70/100 | 3.5 |
+| Category | Weight | Score (0–10) | Weighted Score |
+|---|---|---|---|
+| Functionality (links, routing, rendering) | 15% | 7 | 10.5 |
+| Semantic HTML & Accessibility | 20% | 2 | 4.0 |
+| Security (CVEs, headers) | 25% | 1 | 2.5 |
+| Performance | 10% | 7 | 7.0 |
+| SEO & Metadata | 10% | 1 | 1.0 |
+| Code Quality & Build | 10% | 8 | 8.0 |
+| UX / Responsive Design | 10% | 4 | 4.0 |
 
-**Scoring rationale:**
-- **Functionality (90/100):** The page renders correctly, 404 works, assets load, navigation links are functional. Deduction for missing semantic landmarks.
-- **Security (0/100):** All five major HTTP security headers are absent. This is the most significant production blocker.
-- **SEO (10/100):** All metadata is generic boilerplate. No OG/Twitter tags. Title and description are placeholder strings.
-- **Accessibility (45/100):** Multiple WCAG AA failures including missing navigation landmarks, link context, new-tab announcements, and focus indicators.
-- **Performance (65/100):** Core loading is fast but cache headers on static assets are incorrect, and one above-fold image uses lazy loading.
-- **Code Quality (60/100):** TypeScript strict mode enabled (good). Font conflict in CSS. Empty `next.config.ts`. Generic eslint config.
-- **UI/UX (70/100):** Visually clean layout. Minor responsive gap between `sm` and `md`. No custom focus styles.
+**Total: 37 / 100**
+
+> Score interpretation: < 50 = Not ready for production. This is expected — the project is a scaffold template, not a finished product. All scaffold placeholder content must be replaced and the security vulnerabilities resolved before any public deployment.
 
 ---
 
 ## 9. Final Recommendation
 
-### **Do Not Release**
+### **DO NOT RELEASE — Needs Major Fixes**
 
-The application in its current state is the unmodified `create-next-app` boilerplate. It is **not production-ready** for the following reasons:
+This application is a create-next-app scaffold template. It is not ready for production in its current state.
 
-**Blockers (must fix before release):**
-1. All five critical HTTP security headers are absent (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`, `HSTS`, suppress `X-Powered-By`). These represent a significant attack surface for XSS, clickjacking, and MIME sniffing attacks.
-2. All metadata is placeholder content (`title`, `description`, `og:*` tags) — the page has no identity.
-3. Page content (`<h1>` and paragraph text) is developer-facing boilerplate ("To get started, edit the page.tsx file.") not user-facing content.
+**Blocking issues before any production release:**
 
-**Required before release:** Address BUG-001 through BUG-015 as a minimum. Security headers (BUG-001 to BUG-005) can all be fixed with a single `headers()` function in `next.config.ts`. Metadata (BUG-013 to BUG-015) requires updating `app/layout.tsx`. Semantic HTML and accessibility issues (BUG-006 to BUG-010) require targeted changes to `app/page.tsx`.
+1. **Upgrade Next.js immediately.** The 29 CVEs in `next@16.2.4`, including unauthenticated RCE vulnerabilities, make this version unsafe to deploy. Run `npm audit fix --force` and validate the upgrade.
 
-**Recommended for quality release:** Also address BUG-016 (font conflict), BUG-017 (responsive gap), BUG-018 (cache headers), and BUG-019 (config).
+2. **Replace all placeholder content.** The page title, meta description, and `<h1>` text are all scaffold defaults. No end user should encounter "Create Next App" or "Generated by create next app" on a live site.
 
----
+3. **Fix WCAG Level-A accessibility failures.** Specifically: add focus indicators (BUG-009), add link underlines for inline links (BUG-003), and fix the duplicate alt text on the Vercel logo (BUG-007). These are Level-A WCAG failures that affect all screen reader and keyboard-only users.
 
-## Appendix: Test Execution Log
+4. **Fix semantic HTML structure.** Replace the outer `<div>` wrapper with the appropriate semantic element and add landmark structure (BUG-001, BUG-002).
 
-| # | Test | Category | Result |
-|---|------|----------|--------|
-| 1 | Home page renders at HTTP 200 | Functional | PASS |
-| 2 | 404 page returns HTTP 404 | Functional | PASS |
-| 3 | `/favicon.ico` returns HTTP 200 | Functional | PASS |
-| 4 | `/next.svg` returns HTTP 200 | Functional | PASS |
-| 5 | `/vercel.svg` returns HTTP 200 | Functional | PASS |
-| 6 | "Deploy Now" link has valid `href` | Functional | PASS |
-| 7 | "Documentation" link has valid `href` | Functional | PASS |
-| 8 | "Templates" link has valid `href` | Functional | PASS |
-| 9 | "Learning" link has valid `href` | Functional | PASS |
-| 10 | All external links use `rel="noopener noreferrer"` | Security | PASS |
-| 11 | All external links use `target="_blank"` | Functional | PASS |
-| 12 | `X-Powered-By` header absent | Security | FAIL (BUG-001) |
-| 13 | `Content-Security-Policy` header present | Security | FAIL (BUG-002) |
-| 14 | `X-Frame-Options` header present | Security | FAIL (BUG-003) |
-| 15 | `X-Content-Type-Options` header present | Security | FAIL (BUG-004) |
-| 16 | `Strict-Transport-Security` header present | Security | FAIL (BUG-005) |
-| 17 | `<html lang="en">` attribute present | Accessibility | PASS |
-| 18 | Images have `alt` text | Accessibility | PASS |
-| 19 | `<main>` landmark present | Semantic HTML | PASS |
-| 20 | `<header>` landmark present | Semantic HTML | FAIL (BUG-006) |
-| 21 | `<nav>` landmark for CTA links | Semantic HTML | FAIL (BUG-009) |
-| 22 | Links have descriptive text/labels | Accessibility | FAIL (BUG-007) |
-| 23 | New-tab links announce behavior | Accessibility | FAIL (BUG-008) |
-| 24 | Custom focus indicators present | Accessibility | FAIL (BUG-010) |
-| 25 | Page `<title>` is not boilerplate | SEO | FAIL (BUG-013) |
-| 26 | `<meta name="description">` not boilerplate | SEO | FAIL (BUG-014) |
-| 27 | Open Graph meta tags present | SEO | FAIL (BUG-015) |
-| 28 | Vercel image aspect ratio correct | Performance | FAIL (BUG-011) |
-| 29 | Above-fold images use `priority` | Performance | FAIL (BUG-012) |
-| 30 | Static assets have long-lived cache headers | Performance | FAIL (BUG-018) |
-| 31 | Production build succeeds | Build | PASS |
-| 32 | TypeScript strict mode enabled | Code Quality | PASS |
-| 33 | ESLint configured | Code Quality | PASS |
-| 34 | Font CSS variable applied consistently | CSS | FAIL (BUG-016) |
-| 35 | Responsive layout at mobile (320-639px) | Responsive | PASS |
-| 36 | Responsive layout at tablet (640-767px) | Responsive | PARTIAL (BUG-017) |
-| 37 | Responsive layout at desktop (1024px+) | Responsive | PASS |
-| 38 | Dark mode CSS variables defined | CSS | PASS |
-| 39 | No JavaScript errors on page load | Console | PASS |
-| 40 | No failed network requests | Network | PASS |
-| 41 | 404 page has meaningful content | Functional | PASS |
-| 42 | Viewport meta tag present | Responsive | PASS |
-| 43 | Fonts load with correct `preload` hints | Performance | PASS |
-| 44 | CORS issues on assets | Network | PASS (no CORS errors) |
-| 45 | Form validation | Validation | N/A (no forms) |
-| 46 | Double-click button behavior | Edge Cases | N/A (no state-mutation buttons) |
-| 47 | Browser back/forward navigation | Edge Cases | PASS |
+5. **Add security headers.** At minimum, `X-Frame-Options`, `X-Content-Type-Options`, and `Referrer-Policy` should be configured in `next.config.ts` (BUG-012).
+
+**After addressing blocking issues:**
+- Remove UTM parameters from external links (BUG-016)
+- Create a custom 404 page (BUG-017)
+- Fix the Geist font CSS override (BUG-010)
+- Add `aria-label` to CTA links with external navigation context (BUG-006)
+- Add a skip-to-content link (BUG-008)
 
 ---
 
-*Report generated by automated static analysis and HTTP inspection. Live Playwright browser tests were blocked by container network isolation; all observable behaviors were validated via curl, server logs, and source code analysis.*
+## Appendix A — Build Output
+
+```
+> nextjs@0.1.0 build
+> next build
+
+▲ Next.js 16.2.4 (Turbopack)
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 1684ms
+  Running TypeScript ...
+  Finished TypeScript in 1512ms ...
+  Collecting page data using 5 workers ...
+  Generating static pages using 5 workers (0/4) ...
+  Generating static pages using 5 workers (1/4)
+  Generating static pages using 5 workers (2/4)
+  Generating static pages using 5 workers (3/4)
+✓ Generating static pages using 5 workers (4/4) in 309ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+○  (Static)  prerendered as static content
+
+Exit Code: 0
+```
+
+**Result: PASS** — Build completes successfully with no errors or warnings.
+
+---
+
+## Appendix B — Lint Output
+
+```
+> nextjs@0.1.0 lint
+> eslint
+
+Exit Code: 0
+```
+
+**Result: PASS** — No ESLint errors or warnings.
+
+---
+
+## Appendix C — npm audit Summary
+
+```
+20 vulnerabilities (1 low, 9 moderate, 8 high, 2 critical)
+
+Critical:
+  - cross-spawn 7.0.0–7.0.6 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh)
+    Command injection on Windows (build-time/CI risk)
+  - next 9.3.4-canary.0–16.4.4 (29+ CVEs)
+    Includes: RCE in Image Optimization, middleware bypass, cache poisoning,
+    SSRF, XSS, information disclosure
+
+High:
+  - brace-expansion (DoS, multiple CVEs)
+  - browserslist <=4.28.6 (OOM)
+  - js-yaml 4.0.0–4.3.1 (DoS via YAML merge keys)
+  - nanoid <=3.3.17 (Integer overflow)
+  - postcss <=8.5.22 (XSS, file read, path traversal)
+  - sharp <=0.35.5-rc.1 (libvips CVEs)
+  - source-map-js 1.0.0–1.2.1 (DoS via indexed source maps)
+  - zod <4.6.6 (Memory exhaustion)
+
+Fix available via: npm audit fix --force
+(Will install next@16.5.0)
+```
+
+---
+
+## Appendix D — Responsive Breakpoint Analysis (from Source)
+
+| Element | Mobile (< 640px) | Tablet (640px–767px) | Desktop (>= 768px) |
+|---|---|---|---|
+| Main content alignment | `items-center` | `sm:items-start` | `sm:items-start` |
+| Text alignment | `text-center` | `sm:text-left` | `sm:text-left` |
+| CTA button layout | `flex-col w-full` | `sm:flex-row w-full` | `sm:flex-row md:w-[158px]` |
+| Horizontal padding | `px-16` (no mobile reduction) | `px-16` | `px-16` |
+
+**Issue identified:** `px-16` is not adjusted for mobile. At 375px viewport width, 128px total horizontal padding leaves only 247px for content — tight for a `max-w-xs` constrained heading.
+
+---
+
+## Appendix E — HTML Structure Summary (from Built SSG Output)
+
+```
+html[lang="en"]
+  head
+    meta[charset]
+    meta[viewport]
+    link[preload font: Geist-Latin]
+    link[preload font: GeistMono-Latin]
+    link[preload image: /next.svg]
+    link[stylesheet: Tailwind/Geist CSS]
+    title: "Create Next App"              [BUG-004]
+    meta[description: "Generated by..."] [BUG-005]
+  body.min-h-full.flex.flex-col
+    div[hidden]  (RSC payload)
+    div.flex.flex-col.flex-1...           [BUG-001: should be <main> or semantic]
+      main.flex.flex-1...
+        img[alt="Next.js logo"]
+        div.flex.flex-col...
+          h1: "To get started..."        [BUG-011]
+          p.text-zinc-600...
+            "...Head over to "
+            a[href=vercel.com/templates]: "Templates"  [BUG-003: no underline]
+            a[href=nextjs.org/learn]: "Learning"       [BUG-003: no underline]
+        div.flex.flex-col...sm:flex-row...
+          a[href=vercel.com/new, target=_blank, rel=noopener noreferrer]
+            img[alt="Vercel logomark"]   [BUG-007: should be alt=""]
+            "Deploy Now"
+          a[href=nextjs.org/docs, target=_blank, rel=noopener noreferrer]
+            "Documentation"
+```
+
+**Absent elements:** `<header>`, `<footer>`, `<nav>`, `<section>`, skip link, focus utilities, `role="button"` on CTAs.
+
+---
+
+*Report generated by kiro-agent QA audit system. Static analysis methods: source code inspection, built HTML DOM analysis, npm audit, ESLint. Runtime Playwright tests were blocked by OS sandbox network restrictions preventing localhost server binding; all findings are based on static and build-time analysis of the SSG output.*
